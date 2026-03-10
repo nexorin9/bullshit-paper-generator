@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>论文画廊 - Bullshit Paper Generator</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #6366f1;
+            --accent-color: #d946ef;
+        }
+
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding-top: 2rem;
+        }
+
+        .header-section {
+            text-align: center;
+            color: white;
+            margin-bottom: 2rem;
+        }
+
+        .container-main {
+            padding: 2rem 0;
+        }
+
+        .paper-card {
+            transition: all 0.3s ease;
+            border: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .paper-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.15);
+        }
+
+        .card-header {
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
+            color: white;
+            border-radius: 10px 10px 0 0 !important;
+        }
+
+        .rating-stars {
+            color: #ffc107;
+            font-size: 1.2rem;
+        }
+
+        .topic-tag {
+            background: #e5e7eb;
+            padding: 0.3rem 0.6rem;
+            border-radius: 15px;
+            font-size: 0.85rem;
+        }
+
+        .search-box {
+            position: relative;
+            margin-bottom: 2rem;
+        }
+
+        .search-input {
+            padding-left: 2.5rem;
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 1rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #6b7280;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 4rem 2rem;
+            background: white;
+            border-radius: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header-section">
+        <h1>论文画廊</h1>
+        <p>浏览您之前生成的学术作品</p>
+    </div>
+
+    <div class="container-main">
+        <div class="container">
+            <!-- Search Box -->
+            <div class="search-box">
+                <i class="bi bi-search search-icon">🔍</i>
+                <input type="text" class="form-control form-control-lg search-input"
+                       id="searchInput" placeholder="搜索主题或关键词..."
+                       onkeyup="filterPapers()">
+            </div>
+
+            <!-- Gallery Grid -->
+            <div class="row" id="paperGrid">
+                <!-- Papers will be loaded here via JavaScript -->
+            </div>
+
+            <!-- Empty State -->
+            <div id="emptyState" class="empty-state" style="display: none;">
+                <h3>暂时没有论文</h3>
+                <p>点击首页生成您的第一篇论文吧！</p>
+                <a href="/" class="btn btn-primary">返回首页</a>
+            </div>
+
+            <!-- Pagination -->
+            <div id="pagination" class="d-flex justify-content-center mt-4" style="display: none;">
+                <nav>
+                    <ul class="pagination">
+                        <li class="page-item disabled"><a class="page-link" href="#">上一页</a></li>
+                        <li class="page-item active"><a class="page-link" href="#">1</a></li>
+                        <li class="page-item disabled"><a class="page-link" href="#">下一页</a></li>
+                    </ul>
+                </nav>
+            </div>
+
+            <!-- Footer -->
+            <div class="text-center mt-4">
+                <p>Bullshit Paper Generator v1.0 | 生成学术界的"艺术品"</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Custom JavaScript -->
+    <script>
+        let allPapers = [];
+        const papersPerPage = 12;
+
+        // Load papers on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            loadPapers();
+        });
+
+        // Load papers from API
+        async function loadPapers() {
+            try {
+                const response = await fetch('/api/papers');
+                const data = await response.json();
+
+                allPapers = data.papers || [];
+                renderPapers(allPapers);
+            } catch (error) {
+                console.error('Error loading papers:', error);
+                showEmptyState();
+            }
+        }
+
+        // Render papers to grid
+        function renderPapers(papers) {
+            const grid = document.getElementById('paperGrid');
+            grid.innerHTML = '';
+
+            if (!papers || papers.length === 0) {
+                showEmptyState();
+                return;
+            }
+
+            // Default sort: by rating (highest first), then by timestamp
+            const sortedPapers = papers.sort((a, b) => {
+                // Calculate average ratings
+                const aRating = (a.rating_count && a.rating_count > 0) ? (a.rating_sum / a.rating_count) : 0;
+                const bRating = (b.rating_count && b.rating_count > 0) ? (b.rating_sum / b.rating_count) : 0;
+
+                // Sort by rating first, then by timestamp
+                if (bRating !== aRating) {
+                    return bRating - aRating;
+                }
+                return new Date(b.timestamp) - new Date(a.timestamp);
+            });
+
+            // Calculate average rating
+            sortedPapers.forEach(paper => {
+                if (paper.rating_count && paper.rating_count > 0) {
+                    paper.averageRating = (paper.rating_sum / paper.rating_count).toFixed(1);
+                } else {
+                    paper.averageRating = '暂无评分';
+                }
+            });
+
+            // Render each paper
+            sortedPapers.forEach(paper => {
+                const card = document.createElement('div');
+                card.className = 'col-md-4 col-sm-6 mb-4';
+                card.innerHTML = `
+                    <div class="card paper-card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <span class="topic-tag">${paper.topic}</span>
+                            <span class="text-white-50" style="font-size: 0.8rem;">
+                                ${new Date(paper.timestamp).toLocaleDateString('zh-CN')}
+                            </span>
+                        </div>
+                        <div class="card-body">
+                            <h5 class="card-title">《${paper.title || '论文标题'}》</h5>
+                            <p class="card-text text-muted">
+                                ID: ${paper.id}
+                            </p>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div class="rating-stars" title="${paper.averageRating}">
+                                    ${getStars(paper.averageRating)}
+                                </div>
+                                <a href="/result?paper_id=${paper.id}" class="btn btn-sm btn-outline-primary">
+                                    查看详情
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // Get star rating HTML
+        function getStars(rating) {
+            if (rating === '暂无评分') {
+                return '<i class="bi bi-star"></i><i class="bi bi-star"></i><i class="bi bi-star"></i><i class="bi bi-star"></i><i class="bi bi-star"></i>';
+            }
+
+            const fullStars = Math.floor(rating);
+            const halfStar = rating % 1 >= 0.5 ? 1 : 0;
+            const emptyStars = 5 - fullStars - halfStar;
+
+            let stars = '';
+            for (let i = 0; i < fullStars; i++) {
+                stars += '<i class="bi bi-star-fill"></i>';
+            }
+            if (halfStar) {
+                stars += '<i class="bi bi-star-half"></i>';
+            }
+            for (let i = 0; i < emptyStars; i++) {
+                stars += '<i class="bi bi-star"></i>';
+            }
+
+            return stars;
+        }
+
+        // Show empty state
+        function showEmptyState() {
+            document.getElementById('paperGrid').innerHTML = '';
+            document.getElementById('emptyState').style.display = 'block';
+        }
+
+        // Filter papers by search
+        window.filterPapers = function() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const filteredPapers = allPapers.filter(paper =>
+                paper.topic.toLowerCase().includes(searchTerm) ||
+                (paper.title && paper.title.toLowerCase().includes(searchTerm))
+            );
+            renderPapers(filteredPapers);
+        };
+
+        // Clear search
+        window.clearSearch = function() {
+            document.getElementById('searchInput').value = '';
+            loadPapers();
+        };
+    </script>
+</body>
+</html>
